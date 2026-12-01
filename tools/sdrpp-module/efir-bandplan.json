@@ -1,0 +1,20 @@
+{
+    "name": "ЕФІР",
+    "country_name": "Ukraine",
+    "country_code": "UA",
+    "author_name": "ЕФІР",
+    "author_url": "none",
+    "bands": [
+        { "name": "GSM1800",  "type": "efir.gsm1800", "start": 1805000000, "end": 1880000000 },
+        { "name": "DECT",     "type": "efir.dect",    "start": 1880000000, "end": 1920000000 },
+        { "name": "Mob.TX",   "type": "efir.mobup",   "start": 1920000000, "end": 1980000000 },
+        { "name": "Satellite","type": "efir.sat",     "start": 1980000000, "end": 2110000000 },
+        { "name": "3G/4G",    "type": "efir.3g4g",    "start": 2110000000, "end": 2170000000 },
+        { "name": "Space",    "type": "efir.space",   "start": 2170000000, "end": 2300000000 },
+        { "name": "LTE40",    "type": "efir.lte40",   "start": 2300000000, "end": 2400000000 },
+        { "name": "Wi-Fi",    "type": "efir.wifi",    "start": 2400000000, "end": 2483500000 },
+        { "name": "Satellite","type": "efir.sat",     "start": 2483500000, "end": 2500000000 },
+        { "name": "LTE7/38",  "type": "efir.lte738",  "start": 2500000000, "end": 2690000000 },
+        { "name": "Radar",    "type": "efir.radar",   "start": 2700000000, "end": 2900000000 }
+    ]
+}

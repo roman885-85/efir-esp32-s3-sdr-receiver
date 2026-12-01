@@ -1,0 +1,391 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Efir"
+        x:Class="Efir.MainWindow"
+        Title="ЕФІР — пульт" Width="1280" Height="820"
+        MinWidth="980" MinHeight="620"
+        Background="#0b0e18"
+        Icon="/Resources/AppIcon-256.png">
+
+  <!-- Власний інтерфейс пульта (не дзеркало екрана приладу): з плати — сирі знімки IQ, спектр, водоспад, завантаженість
+       і панораму рахує й малює сам пульт. Каркас і керування мишею — як у SDR++ / SDR#, аналіз Wi-Fi — як у Chanalyzer. -->
+  <DockPanel>
+
+    <!-- Верхня панель: підключення, пуск, частота, огляд -->
+    <Border DockPanel.Dock="Top" Background="#121828" Padding="10,8">
+      <StackPanel Spacing="6">
+        <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+            <ComboBox x:Name="PortBox" Width="210" VerticalAlignment="Center"/>
+            <Button x:Name="RefreshBtn" Content="↻" VerticalAlignment="Center" ToolTip.Tip="Оновити перелік портів"/>
+            <Button x:Name="ConnectBtn" Content="Підключити" MinWidth="110" VerticalAlignment="Center"/>
+            <Button x:Name="RunBtn" Content="▶ Пуск" MinWidth="92" VerticalAlignment="Center" IsEnabled="False"
+                    ToolTip.Tip="Пуск / пауза приймання. На паузі через 5 с прилад знову керує собою сам"/>
+            <Border Width="1" Background="#263150" Margin="4,2"/>
+            <local:FreqDisplay x:Name="Freq" VerticalAlignment="Center"/>
+            <TextBox x:Name="FreqBox" Width="74" Watermark="МГц" VerticalAlignment="Center"
+                     ToolTip.Tip="Ввести частоту цифрами (1840–2720) і натиснути Enter"/>
+            <Border Width="1" Background="#263150" Margin="4,2"/>
+            <TextBlock Text="Огляд" VerticalAlignment="Center" Foreground="#9aa7c0"/>
+            <StackPanel x:Name="SpanPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="StatusText" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"
+                     Foreground="#9aa7c0" Text="Не підключено" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <!-- що робити, коли не підключилось (видно лише після збою) -->
+        <TextBlock x:Name="HintText" IsVisible="False" TextWrapping="Wrap" Foreground="#ffb36b" FontSize="12"/>
+      </StackPanel>
+    </Border>
+
+    <!-- Рядок стану: швидкість, шум, маркер -->
+    <Border DockPanel.Dock="Bottom" Background="#121828" Padding="10,5">
+      <TextBlock x:Name="InfoText" Foreground="#8b97b2" FontSize="12" Text="" TextTrimming="CharacterEllipsis"/>
+    </Border>
+
+    <!-- Бічна панель (як у SDR++): розділи згортаються -->
+    <Border DockPanel.Dock="Left" Width="276" Background="#121828" Padding="8,6">
+      <ScrollViewer>
+        <StackPanel Spacing="4">
+
+          <Expander x:Name="HelpExp" Header="Як користуватись (ця вкладка)" IsExpanded="True" HorizontalAlignment="Stretch">
+            <TextBlock x:Name="HelpText" TextWrapping="Wrap" FontSize="12" Foreground="#c9d3ea"/>
+          </Expander>
+
+          <Expander x:Name="RxExp" Header="Приймач" IsExpanded="True" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="6">
+              <CheckBox x:Name="GainAutoBox" Content="Підсилення автоматично (АРП)" IsChecked="True"/>
+              <TextBlock x:Name="GainLabel" Text="Підсилення вручну: 40" FontSize="12" Foreground="#9aa7c0"/>
+              <Slider x:Name="GainSlider" Minimum="0" Maximum="82" Value="40" IsEnabled="False"
+                      TickFrequency="1" IsSnapToTickEnabled="True"/>
+              <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="#8b97b2"
+                         Text="Автоматично — для пакетів Wi-Fi. Сильний безперервний сигнал поруч (відеопередавач) може перевантажити вхід — тоді вручну, менше."/>
+            </StackPanel>
+          </Expander>
+
+          <Expander x:Name="ViewExp" Header="Відображення" IsExpanded="True" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="6">
+              <CheckBox x:Name="MaxBox" Content="Утримання максимуму (жовте)" IsChecked="True"/>
+              <CheckBox x:Name="AvgBox" Content="Середнє (біле)" IsChecked="True"/>
+              <CheckBox x:Name="AutoBox" Content="Шкала автоматично" IsChecked="True"/>
+              <TextBlock x:Name="TopLabel" Text="Верх шкали: −10 дБFS" FontSize="12" Foreground="#9aa7c0"/>
+              <Slider x:Name="TopSlider" Minimum="-80" Maximum="10" Value="-10" IsEnabled="False"/>
+              <TextBlock x:Name="RangeLabel" Text="Висота шкали: 70 дБ" FontSize="12" Foreground="#9aa7c0"/>
+              <Slider x:Name="RangeSlider" Minimum="30" Maximum="110" Value="70" IsEnabled="False"/>
+              <Button x:Name="ResetBtn" Content="Почати накопичення заново"
+                      ToolTip.Tip="Скинути максимум, середнє й завантаженість"/>
+            </StackPanel>
+          </Expander>
+
+          <Expander x:Name="PresetExp" Header="Канали одним натисканням" IsExpanded="True" HorizontalAlignment="Stretch">
+            <StackPanel x:Name="PresetPanel" Spacing="4"/>
+          </Expander>
+
+          <Expander Header="Прилад" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="6">
+              <Button x:Name="GiveBackBtn" Content="Віддати керування приладу"
+                      ToolTip.Tip="Зупинити приймання й повернути приладу його частоту й підсилення"/>
+              <TextBlock x:Name="DevInfo" TextWrapping="Wrap" FontSize="11" Foreground="#7f8db0" Text=""/>
+              <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="#8b97b2" Text="Яскравість, гучність, мова й інші налаштування приладу — вкладка «Прилад»."/>
+            </StackPanel>
+          </Expander>
+
+          
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- Центр: вкладки -->
+    <TabControl x:Name="Tabs" Margin="8,4,8,4">
+      <TabControl.Styles>
+        <Style Selector="TabItem">
+          <Setter Property="FontSize" Value="14"/>
+          <Setter Property="MinHeight" Value="32"/>
+          <Setter Property="Padding" Value="8,2"/>
+        </Style>
+      </TabControl.Styles>
+      <TabItem Header="Спектр">
+        <Grid RowDefinitions="2*,5,3*,118">
+          <local:SpectrumView x:Name="Spec" Grid.Row="0"/>
+          <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#1c2438"/>
+          <local:WaterfallView x:Name="Wf" Grid.Row="2"/>
+          <local:UtilView x:Name="Util" Grid.Row="3" Margin="0,5,0,0"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Панорама" ToolTip.Tip="Увесь діапазон 1840–2720 МГц">
+        <Grid RowDefinitions="*,Auto">
+          <local:PanoramaView x:Name="Pano"/>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+            <Button x:Name="PanoResetBtn" Content="Почати рахунок заново"/>
+            <TextBlock x:Name="PanoHover" VerticalAlignment="Center" Foreground="#c9d3ea" FontSize="12"
+                       Text="Наведіть мишу — частота, рівень, зайнятість; подвійне клацання — Спектр там"/>
+          </StackPanel>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Слухати">
+        <Grid RowDefinitions="Auto,Auto,2*,5,2*">
+          <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+            <local:FreqDisplayKhz x:Name="LFreq" VerticalAlignment="Center"/>
+            <StackPanel x:Name="ModePanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"/>
+            <ToggleButton x:Name="AudioBtn" Content="🔊 Звук" IsChecked="True" VerticalAlignment="Center"
+                          ToolTip.Tip="Звук на динаміках комп'ютера (демодуляція — у пульті)"/>
+          </StackPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,180,Auto,180,*" Margin="0,0,0,6">
+            <TextBlock Text="Гучність" VerticalAlignment="Center" Foreground="#9aa7c0" Margin="0,0,8,0"/>
+            <Slider Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="60"/>
+            <TextBlock Grid.Column="2" Text="Шумодав" VerticalAlignment="Center" Foreground="#9aa7c0" Margin="16,0,8,0"
+                       ToolTip.Tip="0 — вимкнено; інакше звук лише коли сигнал на стільки дБ вище шуму"/>
+            <Slider Grid.Column="3" x:Name="SquelchSlider" Minimum="0" Maximum="30" Value="0"/>
+            <TextBlock Grid.Column="4" x:Name="LevelText" VerticalAlignment="Center" Foreground="#c9d3ea" FontSize="12" Margin="16,0,0,0"/>
+          </Grid>
+          <local:SpectrumView x:Name="LSpec" Grid.Row="2"/>
+          <GridSplitter Grid.Row="3" ResizeDirection="Rows" Background="#1c2438"/>
+          <local:WaterfallView x:Name="LWf" Grid.Row="4"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Мережі Wi-Fi">
+        <Grid RowDefinitions="Auto,Auto,2*,3*" ColumnDefinitions="*,360">
+          <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12" Margin="0,0,0,6">
+            <Button x:Name="ScanBtn" Content="Сканувати" MinWidth="110"/>
+            <CheckBox x:Name="AutoScanBox" Content="Сам кожні 15 с"/>
+            <CheckBox x:Name="PassiveBox" Content="Тихо (без запитів зі своєю адресою)"/>
+            <CheckBox x:Name="HiddenBox" Content="Приховані мережі" IsChecked="True"/>
+            <TextBlock x:Name="ScanInfo" VerticalAlignment="Center" Foreground="#9aa7c0" FontSize="12"/>
+          </StackPanel>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="AdviceText" TextWrapping="Wrap" Foreground="#9be8b0" FontSize="13" Margin="0,0,0,6"
+                     Text="Порада щодо каналу з'явиться після сканування. Для точнішої — тримайте «Спектр» на 2442 МГц з оглядом 80 МГц: тоді враховується й завантаженість ефіру."/>
+          <local:ChannelMapView Grid.Row="2" Grid.ColumnSpan="2" x:Name="ChanMap"/>
+          <ScrollViewer Grid.Row="3" Grid.Column="0" Margin="0,8,8,0">
+            <StackPanel x:Name="NetList" Spacing="2"/>
+          </ScrollViewer>
+          <Border Grid.Row="3" Grid.Column="1" Background="#121828" CornerRadius="6" Padding="10" Margin="0,8,0,0">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+                <Button x:Name="NetMineBtn" Content="Це моя мережа" IsEnabled="False"
+                        ToolTip.Tip="Запам'ятати як «мою мережу» (і на приладі): підсвічується тут, на «Перешкодах» і «Моїй мережі»"/>
+                <Button x:Name="NetTrackBtn" Content="Сила сигналу →" IsEnabled="False"
+                        ToolTip.Tip="Стежити за силою сигналу цієї мережі (вкладка «Моя мережа»)"/>
+              </StackPanel>
+              <ScrollViewer>
+                <SelectableTextBlock x:Name="NetCard" TextWrapping="Wrap" FontSize="12" Foreground="#c9d3ea" Text="Виберіть мережу в переліку чи на карті каналів"/>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Моя мережа">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,2,0,0">
+          <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+            <ComboBox x:Name="MyNetBox" MinWidth="330" Margin="0,0,8,4" PlaceholderText="Виберіть свою мережу (спершу «Знайти мережі»)"/>
+            <Button x:Name="MyScanBtn" Content="Знайти мережі" Margin="0,0,8,4"/>
+            <ToggleButton x:Name="MyTrackBtn" Content="▶ Стежити" MinWidth="110" Margin="0,0,8,4"
+                          ToolTip.Tip="Прилад раз у раз шукає лише цю мережу на її каналі — кілька оновлень за секунду"/>
+            <CheckBox x:Name="MyToneBox" Content="Тон на комп'ютері" Margin="0,0,8,4"
+                      ToolTip.Tip="Гудки: вищі й частіші — сигнал сильніший. Зручно, коли ходите з ноутбуком і не дивитесь на екран"/>
+            <CheckBox x:Name="MyQuietBox" Content="Тихо" Margin="0,0,8,4"
+                      ToolTip.Tip="Пасивно: прилад лише слухає маяки роутера й нічого не передає (оновлення рідше, ~5/с)"/>
+            <Button x:Name="MyResetBtn" Content="Почати заново" Margin="0,0,8,4" ToolTip.Tip="Скинути графік, найкраще й позначки"/>
+          </WrapPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,6">
+            <TextBlock x:Name="MyDbm" Text="—" FontSize="60" FontWeight="Bold" Foreground="#e6f0ff" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="2">
+              <TextBlock x:Name="MyQuality" FontSize="28" FontWeight="Bold" Foreground="#9aa7c0" Text="виберіть мережу"/>
+              <TextBlock x:Name="MyVerdict" FontSize="13" Foreground="#c9d3ea" TextWrapping="Wrap" MaxWidth="420"/>
+            </StackPanel>
+            <TextBlock Grid.Column="2" x:Name="MyStats" FontSize="12" Foreground="#8b97b2" TextWrapping="Wrap" TextAlignment="Right"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+          </Grid>
+          <local:LevelBar Grid.Row="2" x:Name="MyBar" Height="24" Margin="0,0,0,8"/>
+          <local:LevelGraph Grid.Row="3" x:Name="MyGraph"/>
+          <Grid Grid.Row="4" ColumnDefinitions="Auto,200,Auto,*" Margin="0,8,0,0">
+            <TextBlock Text="Місце:" VerticalAlignment="Center" Foreground="#9aa7c0" Margin="0,0,8,0"/>
+            <TextBox Grid.Column="1" x:Name="MyPlace" Watermark="напр. кухня, 2 поверх"/>
+            <Button Grid.Column="2" x:Name="MyMarkBtn" Content="Позначити" Margin="8,0" ToolTip.Tip="Записати середній сигнал за останні 5 с для цього місця"/>
+            <TextBlock Grid.Column="3" x:Name="MyMarks" TextWrapping="Wrap" Foreground="#c9d3ea" FontSize="12" VerticalAlignment="Center"/>
+          </Grid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Перешкоди">
+        <Grid RowDefinitions="Auto,2*,3*" ColumnDefinitions="*,380">
+          <WrapPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBlock x:Name="IfStatus" FontSize="15" FontWeight="SemiBold" Foreground="#e6f0ff" VerticalAlignment="Center" Margin="0,0,12,0" Text="Слухаю ефір…"/>
+            <ProgressBar x:Name="IfProgress" Width="160" Minimum="0" Maximum="100" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button x:Name="IfResetBtn" Content="Слухати заново" Margin="0,0,12,0"/>
+            <TextBlock x:Name="IfBt" FontSize="12" Foreground="#9aa7c0" VerticalAlignment="Center"/>
+          </WrapPanel>
+          <local:InterfView Grid.Row="1" Grid.ColumnSpan="2" x:Name="IfView" MinHeight="140"/>
+          <ScrollViewer Grid.Row="2" Grid.Column="0" Margin="0,8,8,0">
+            <StackPanel x:Name="IfList" Spacing="2"/>
+          </ScrollViewer>
+          <Border Grid.Row="2" Grid.Column="1" Background="#121828" CornerRadius="6" Padding="10" Margin="0,8,0,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Bottom" x:Name="IfHuntBtn" Content="Знайти, де це джерело →" IsVisible="False" Margin="0,8,0,0"
+                      ToolTip.Tip="Відкрити «Шукач» на смузі цього джерела: ходіть із приладом, рівень росте — ближче"/>
+              <ScrollViewer>
+                <SelectableTextBlock x:Name="IfCard" TextWrapping="Wrap" FontSize="12" Foreground="#c9d3ea"
+                                     Text="Виберіть джерело в переліку чи на смузі вгорі — що це, де і що робити."/>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Шукач">
+        <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="0,2,0,0">
+          <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock x:Name="HuntTarget" FontSize="15" FontWeight="SemiBold" Foreground="#ff78c8" VerticalAlignment="Center" Margin="0,0,12,4"/>
+            <Button x:Name="HuntStrongestBtn" Content="Найсильніший в огляді" Margin="0,0,8,4"
+                    ToolTip.Tip="Стежити за найсильнішим сигналом у тій смузі, що зараз на «Спектрі»"/>
+            <TextBox x:Name="HuntFreqBox" Width="90" Watermark="МГц" Margin="0,0,4,4" ToolTip.Tip="Частота, МГц (з дробом) і Enter"/>
+            <ComboBox x:Name="HuntWidthBox" Width="120" Margin="0,0,8,4" ToolTip.Tip="Ширина смуги, в якій міряти рівень"/>
+            <Button x:Name="HuntLockBtn" Content="Зафіксувати" Margin="0,0,8,4" ToolTip.Tip="Міряти саме тут (частота з поля ліворуч чи маркер «Спектра»)"/>
+            <CheckBox x:Name="HuntToneBox" Content="Тон на комп'ютері" Margin="0,0,8,4" ToolTip.Tip="Гудки: вищі й частіші — сильніше"/>
+            <Button x:Name="HuntResetBtn" Content="Скинути найкраще" Margin="0,0,8,4"/>
+          </WrapPanel>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,6">
+            <TextBlock x:Name="HuntLevel" Text="—" FontSize="60" FontWeight="Bold" Foreground="#e6f0ff" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="2">
+              <TextBlock x:Name="HuntTrend" FontSize="28" FontWeight="Bold" Foreground="#9aa7c0"/>
+              <TextBlock x:Name="HuntTrendText" FontSize="13" Foreground="#c9d3ea"/>
+            </StackPanel>
+            <TextBlock Grid.Column="2" x:Name="HuntInfo" FontSize="12" Foreground="#8b97b2" TextWrapping="Wrap" TextAlignment="Right"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+          </Grid>
+          <local:LevelBar Grid.Row="2" x:Name="HuntBar" Height="24" Margin="0,0,0,8"/>
+          <local:LevelGraph Grid.Row="3" x:Name="HuntGraph"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Декодер">
+        <Grid RowDefinitions="Auto,Auto,*" ColumnDefinitions="*,400">
+          <WrapPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,6">
+            <ComboBox x:Name="DecMode" Width="310" Margin="0,0,8,4" ToolTip.Tip="Що слухати: Bluetooth, розумний дім, LoRa чи пульти"/>
+            <ComboBox x:Name="DecChan" Width="250" Margin="0,0,8,4" ToolTip.Tip="Канал: усі по черзі (рекомендовано) чи один"/>
+            <TextBlock x:Name="DecBandLabel" Text="МГц:" VerticalAlignment="Center" Foreground="#9aa7c0" Margin="0,0,4,4" IsVisible="False"/>
+            <TextBox x:Name="DecLo" Width="70" Watermark="від" Margin="0,0,4,4" IsVisible="False" ToolTip.Tip="Нижня межа пошуку пультів, МГц, і Enter"/>
+            <TextBox x:Name="DecHi" Width="70" Watermark="до" Margin="0,0,8,4" IsVisible="False" ToolTip.Tip="Верхня межа пошуку пультів, МГц, і Enter"/>
+            <ToggleButton x:Name="DecPause" Content="⏸ Пауза" Margin="0,0,8,4"/>
+            <ToggleButton x:Name="DecAfc" Content="АПЧ" Margin="0,0,8,4" ToolTip.Tip="Автопідстройка частоти (лише «Bluetooth — швидко»)"/>
+            <Button x:Name="DecClear" Content="Очистити" Margin="0,0,8,4"/>
+          </WrapPanel>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="DecStatus" Foreground="#c9d3ea" FontSize="13" Margin="0,0,0,6" TextWrapping="Wrap"/>
+          <ScrollViewer Grid.Row="2" Grid.Column="0" Margin="0,0,8,0">
+            <StackPanel x:Name="DecList" Spacing="2"/>
+          </ScrollViewer>
+          <Border Grid.Row="2" Grid.Column="1" Background="#121828" CornerRadius="6" Padding="10">
+            <ScrollViewer>
+              <SelectableTextBlock x:Name="DecCard" TextWrapping="Wrap" FontSize="12" Foreground="#c9d3ea" Text="Клацніть рядок — подробиці: що це, виробник, адреса, сила, скільки разів чули."/>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Розумний дім">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBlock x:Name="DevStatus" Foreground="#c9d3ea" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,4"/>
+            <Button x:Name="DevClearBtn" Content="Почати перелік заново" Margin="0,0,8,4"/>
+          </WrapPanel>
+          <Border Grid.Row="1" x:Name="DevSug" Background="#1a2038" BorderBrush="#3cff78" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" x:Name="DevSugBtn" Content="Стежити →" VerticalAlignment="Center" IsEnabled="False"/>
+              <StackPanel>
+                <TextBlock x:Name="DevSugTitle" FontSize="15" FontWeight="SemiBold" Foreground="#3cff78" Text="Поруч нічого не чути"/>
+                <TextBlock x:Name="DevSugText" FontSize="12" Foreground="#c9d3ea" TextWrapping="Wrap"
+                           Text="Прилад слухає канали Wi-Fi: вимикачі, розетки, реле й датчики (Sonoff, Tuya, Shelly…) з'являться в переліку."/>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+          <Panel Grid.Row="2">
+            <ScrollViewer x:Name="DevListScroll">
+              <StackPanel x:Name="DevList" Spacing="2"/>
+            </ScrollViewer>
+            <Grid x:Name="DevTrack" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*,Auto">
+              <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                <Button DockPanel.Dock="Left" x:Name="DevBackBtn" Content="← До переліку" Margin="0,0,10,0"/>
+                <TextBlock x:Name="DevTrackTitle" FontSize="15" FontWeight="SemiBold" Foreground="#e6f0ff" VerticalAlignment="Center"/>
+              </DockPanel>
+              <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,6">
+                <TextBlock x:Name="DevDbm" Text="—" FontSize="56" FontWeight="Bold" Foreground="#e6f0ff" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                  <TextBlock x:Name="DevVerdict" FontSize="22" FontWeight="Bold" Foreground="#9aa7c0"/>
+                  <TextBlock x:Name="DevTrackInfo" FontSize="12" Foreground="#c9d3ea"/>
+                </StackPanel>
+              </Grid>
+              <local:LevelBar Grid.Row="2" x:Name="DevBar" Height="22" Margin="0,0,0,8"/>
+              <local:LevelGraph Grid.Row="3" x:Name="DevGraph"/>
+              <WrapPanel Grid.Row="4" Orientation="Horizontal" Margin="0,8,0,0">
+                <Button x:Name="DevMarkBtn" Content="Позначити місце" Margin="0,0,8,4" ToolTip.Tip="Середній сигнал за 10 с — у перелік позначок (і на картку приладу, DEVSIG.CSV)"/>
+                <ToggleButton x:Name="DevToneBtn" Content="Тон на приладі" Margin="0,0,8,4" ToolTip.Tip="Прилад клацає на кожен кадр пристрою: частіше й вище — сильніше"/>
+                <TextBlock x:Name="DevMarks" Foreground="#c9d3ea" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              </WrapPanel>
+            </Grid>
+          </Panel>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Картка">
+        <Grid RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="*,440">
+          <WrapPanel Grid.Row="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,6">
+            <Button x:Name="SdRefreshBtn" Content="↻ Оновити" Margin="0,0,8,4"/>
+            <Button x:Name="SdSaveBtn" Content="Зберегти на комп'ютер" Margin="0,0,8,4" ToolTip.Tip="Вибрані файли — у теку «ЕФІР — з картки» в Документах"/>
+            <Button x:Name="SdOpenDirBtn" Content="Відкрити теку" Margin="0,0,8,4"/>
+            <Button x:Name="SdDeleteBtn" Content="Видалити з картки…" Margin="0,0,8,4"/>
+          </WrapPanel>
+          <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBlock Text="Записати на картку:" VerticalAlignment="Center" Foreground="#9aa7c0" Margin="0,0,8,4"/>
+            <Button x:Name="SdShotBtn" Content="Знімок екрана приладу" Margin="0,0,6,4"/>
+            <Button x:Name="SdNetsBtn" Content="Мережі (NETS.CSV)" Margin="0,0,6,4"/>
+            <Button x:Name="SdIntfBtn" Content="Перешкоди (INTF.CSV)" Margin="0,0,6,4"/>
+            <Button x:Name="SdIqBtn" Content="Знімок IQ на частоті «Спектра»" Margin="0,0,6,4"/>
+            <Button x:Name="SdPanoBtn" Content="Серія панорами" Margin="0,0,6,4" ToolTip.Tip="22 знімки IQ на весь діапазон (~20 с)"/>
+          </WrapPanel>
+          <TextBlock Grid.Row="2" Grid.ColumnSpan="2" x:Name="SdInfo" Foreground="#c9d3ea" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap"/>
+          <ListBox Grid.Row="3" Grid.Column="0" x:Name="SdFiles" SelectionMode="Multiple" Margin="0,0,8,0" Background="#0f1424"/>
+          <Border Grid.Row="3" Grid.Column="1" Background="#121828" CornerRadius="6" Padding="10">
+            <ScrollViewer>
+              <StackPanel Spacing="6">
+                <Image x:Name="SdImage" IsVisible="False" Stretch="Uniform" MaxHeight="300" HorizontalAlignment="Left"/>
+                <SelectableTextBlock x:Name="SdText" TextWrapping="Wrap" FontSize="12" Foreground="#c9d3ea" FontFamily="Menlo, Consolas, monospace"
+                                     Text="Виберіть файл — тут буде вміст (знімки екрана — картинкою, таблиці — текстом)."/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Прилад">
+        <ScrollViewer>
+          <Grid ColumnDefinitions="*,*" Margin="0,4,0,0">
+            <StackPanel Grid.Column="0" Spacing="8" Margin="0,0,16,0">
+              <TextBlock Text="Екран і звук" FontSize="16" FontWeight="SemiBold" Foreground="#e6f0ff"/>
+              <TextBlock x:Name="PBrightLabel" Text="Яскравість: —" Foreground="#9aa7c0"/>
+              <Slider x:Name="PBright" Minimum="10" Maximum="100" TickFrequency="10" IsSnapToTickEnabled="True"/>
+              <TextBlock x:Name="PVolLabel" Text="Гучність: —" Foreground="#9aa7c0"/>
+              <Slider x:Name="PVol" Minimum="0" Maximum="100" TickFrequency="10" IsSnapToTickEnabled="True"/>
+              <TextBlock Text="Мова меню приладу" Foreground="#9aa7c0"/>
+              <ComboBox x:Name="PLang" Width="220"/>
+              <TextBlock Text="Економія батареї (тьмяніти без дотиків)" Foreground="#9aa7c0"/>
+              <ComboBox x:Name="PBatSave" Width="220"/>
+              <CheckBox x:Name="PFlip" Content="Перевернути екран (для підставки)"/>
+              <TextBlock Text="Приймач на екрані приладу" FontSize="16" FontWeight="SemiBold" Foreground="#e6f0ff" Margin="0,8,0,0"/>
+              <TextBlock Text="Ширина прийому" Foreground="#9aa7c0"/>
+              <ComboBox x:Name="PFilter" Width="220"/>
+              <TextBlock Text="Згладжування графіка" Foreground="#9aa7c0"/>
+              <ComboBox x:Name="PAvg" Width="220"/>
+              <TextBlock Text="Крок частоти кнопками ◀ ▶" Foreground="#9aa7c0"/>
+              <ComboBox x:Name="PStep" Width="220"/>
+              <CheckBox x:Name="PPeak" Content="Пам'ять піків (жовта лінія)"/>
+              <CheckBox x:Name="PMarker" Content="Позначка найсильнішого на графіку"/>
+              <CheckBox x:Name="PDc" Content="Прибрати стовпчик у центрі (витік гетеродина)"/>
+              <TextBlock x:Name="PSaved" Foreground="#9be8b0" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="8">
+              <TextBlock Text="Стан приладу" FontSize="16" FontWeight="SemiBold" Foreground="#e6f0ff"/>
+              <SelectableTextBlock x:Name="PState" TextWrapping="Wrap" FontSize="13" Foreground="#c9d3ea"/>
+              <Button x:Name="PRefreshBtn" Content="↻ Оновити стан"/>
+              <TextBlock Text="Як це працює" FontSize="16" FontWeight="SemiBold" Foreground="#e6f0ff" Margin="0,12,0,0"/>
+              <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#c9d3ea"
+                         Text="Зміни тут одразу записуються в прилад (як у його «Налаштуваннях») і лишаються після вимкнення. Частоту й підсилення приладу пульт повертає такими, як були до підключення. Калібрування сенсора — лише на самому приладі (кнопка BOOT під час заставки)."/>
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+  </DockPanel>
+</Window>

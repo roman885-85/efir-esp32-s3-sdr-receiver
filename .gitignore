@@ -1,0 +1,16 @@
+# Збірки прошивки (ESP-IDF)
+firmware/build*/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+# Збірки програми (.NET)
+desktop/bin/
+desktop/obj/
+desktop/.publish/
+desktop/dist/
+*.app/
+# Записи IQ та інше локальне
+docs/iq/
+upstream/
+__pycache__/
+.DS_Store
